@@ -1,0 +1,5 @@
+numpy>=2.0,<3.0
+matplotlib>=3.8,<4.0
+PyLTSpice>=6.0,<7.0
+streamlit>=1.67,<2.0
+plotly>=7.0,<8.0

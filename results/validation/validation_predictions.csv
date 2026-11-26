@@ -1,0 +1,61 @@
+simulation_id,actual,predicted,correct
+val_normal_001,Normal,Normal,1
+val_normal_002,Normal,Normal,1
+val_normal_003,Normal,Normal,1
+val_normal_004,Normal,Normal,1
+val_normal_005,Normal,Normal,1
+val_normal_006,Normal,Normal,1
+val_normal_007,Normal,Normal,1
+val_normal_008,Normal,Normal,1
+val_normal_009,Normal,Normal,1
+val_normal_010,Normal,Normal,1
+val_undervoltage_001,Undervoltage,Undervoltage,1
+val_undervoltage_002,Undervoltage,Undervoltage,1
+val_undervoltage_003,Undervoltage,Undervoltage,1
+val_undervoltage_004,Undervoltage,Undervoltage,1
+val_undervoltage_005,Undervoltage,Undervoltage,1
+val_undervoltage_006,Undervoltage,Undervoltage,1
+val_undervoltage_007,Undervoltage,Undervoltage,1
+val_undervoltage_008,Undervoltage,Undervoltage,1
+val_undervoltage_009,Undervoltage,Undervoltage,1
+val_undervoltage_010,Undervoltage,Undervoltage,1
+val_overload_001,Overload,Overload,1
+val_overload_002,Overload,Overload,1
+val_overload_003,Overload,Overload,1
+val_overload_004,Overload,Overload,1
+val_overload_005,Overload,Overload,1
+val_overload_006,Overload,Overload,1
+val_overload_007,Overload,Overload,1
+val_overload_008,Overload,Overload,1
+val_overload_009,Overload,Overload,1
+val_overload_010,Overload,Overload,1
+val_capacitor_degradation_001,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_002,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_003,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_004,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_005,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_006,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_007,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_008,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_009,Capacitor Degradation,Capacitor Degradation,1
+val_capacitor_degradation_010,Capacitor Degradation,Capacitor Degradation,1
+val_resistance_drift_001,Resistance Drift,Resistance Drift,1
+val_resistance_drift_002,Resistance Drift,Resistance Drift,1
+val_resistance_drift_003,Resistance Drift,Resistance Drift,1
+val_resistance_drift_004,Resistance Drift,Resistance Drift,1
+val_resistance_drift_005,Resistance Drift,Resistance Drift,1
+val_resistance_drift_006,Resistance Drift,Resistance Drift,1
+val_resistance_drift_007,Resistance Drift,Resistance Drift,1
+val_resistance_drift_008,Resistance Drift,Resistance Drift,1
+val_resistance_drift_009,Resistance Drift,Resistance Drift,1
+val_resistance_drift_010,Resistance Drift,Resistance Drift,1
+val_open_circuit_001,Open Circuit,Open Circuit,1
+val_open_circuit_002,Open Circuit,Open Circuit,1
+val_open_circuit_003,Open Circuit,Open Circuit,1
+val_open_circuit_004,Open Circuit,Open Circuit,1
+val_open_circuit_005,Open Circuit,Open Circuit,1
+val_open_circuit_006,Open Circuit,Open Circuit,1
+val_open_circuit_007,Open Circuit,Open Circuit,1
+val_open_circuit_008,Open Circuit,Open Circuit,1
+val_open_circuit_009,Open Circuit,Open Circuit,1
+val_open_circuit_010,Open Circuit,Open Circuit,1

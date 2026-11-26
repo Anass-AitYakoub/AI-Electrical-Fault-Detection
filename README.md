@@ -1,0 +1,244 @@
+# AI-Based Electrical Fault Detection System
+
+**Electrical Engineering Portfolio Project | 2026**
+
+*LTspice · Python · NumPy · Machine Learning · Signal Processing · Streamlit · Plotly*
+
+## Overview
+
+The AI-Based Electrical Fault Detection System is a simulation-based electrical engineering project that combines circuit analysis, signal processing, and machine learning to identify abnormal operating conditions in an RLC circuit.
+
+The system generates electrical waveforms using LTspice, extracts relevant electrical features, and uses a custom Random Forest classifier to identify six operating conditions.
+
+An interactive Streamlit dashboard displays electrical measurements, waveform plots, AI predictions, and comparisons between normal and faulty operating conditions.
+
+**Project scope:** Educational and simulation-based prototype. It is not a physical protection device or a validated industrial diagnostic system.
+
+## System Architecture
+
+```text
+LTspice RLC Circuit
+        |
+        v
+Electrical Fault Simulations
+        |
+        v
+Voltage and Current Waveforms
+        |
+        v
+Python Signal Processing
+(RMS, Power, Power Factor, FFT)
+        |
+        v
+Electrical Feature Dataset
+        |
+        v
+Custom Random Forest
+        |
+        v
+Fault Classification
+        |
+        v
+Streamlit Dashboard
+```
+
+## Electrical Fault Scenarios
+
+The system classifies six operating conditions:
+
+| Condition | Simulation Description |
+|---|---|
+| Normal | Reference RLC operating condition |
+| Undervoltage | Reduced source voltage |
+| Overload | Reduced load resistance |
+| Capacitor Degradation | Reduced capacitance |
+| Resistance Drift | Increased resistance |
+| Open Circuit | Very high resistance representing an open circuit |
+
+The reference circuit uses approximately 12 V RMS, 60 Hz, 100 Ω resistance, 100 mH inductance, and 47 µF capacitance.
+
+## Signal Processing
+
+The Python signal-processing pipeline extracts nine electrical features from simulated voltage and current waveforms:
+
+1. Voltage RMS
+2. Current RMS
+3. Active Power
+4. Apparent Power
+5. Power Factor
+6. Voltage Peak
+7. Current Peak
+8. Voltage Amplitude at 60 Hz
+9. Current Amplitude at 60 Hz
+
+The implementation uses NumPy for numerical calculations and FFT-based frequency analysis.
+
+## Machine Learning Model
+
+A custom Random Forest classifier was implemented using Python and NumPy, without relying on Scikit-learn for model training.
+
+**Model configuration:**
+
+- Algorithm: Random Forest
+- Decision trees: 100
+- Input features: 9
+- Output classes: 6
+- Dataset: 600 LTspice simulations
+- Training samples: 480
+- Test samples: 120
+- Train/test split: Stratified 80/20
+
+The model uses decision trees, bootstrap sampling, randomly selected features, Gini impurity, and majority voting.
+
+## Model Evaluation
+
+### Initial Test Results
+
+| Metric | Result |
+|---|---:|
+| Accuracy | 100% |
+| Macro Precision | 1.000 |
+| Macro Recall | 1.000 |
+| Macro F1-score | 1.000 |
+
+The model correctly classified all 120 held-out simulations in the initial experiment.
+
+### Additional Simulated Validation
+
+A separate set of 60 simulations was generated using different component values and source frequencies ranging from 58 to 62 Hz.
+
+| Metric | Result |
+|---|---:|
+| Validation Samples | 60 |
+| Correct Predictions | 60 |
+| Accuracy | 100% |
+| Macro F1-score | 1.000 |
+
+These results demonstrate correct classification under the tested simulated conditions.
+
+**Limitations:** Both datasets were generated using the same basic RLC circuit topology and similar fault-generation assumptions. The reported results do not establish performance on physical equipment, noisy sensor measurements, overlapping fault conditions, or unseen circuit topologies.
+
+## Interactive Dashboard
+
+The Streamlit dashboard provides five sections:
+
+| Section | Functionality |
+|---|---|
+| Waveforms | Interactive LTspice voltage and current plots |
+| AI Analysis | Fault classification and Random Forest tree voting |
+| Electrical Features | Display of the nine extracted features |
+| Simulation Details | Source voltage, frequency, resistance, inductance, and capacitance |
+| Normal vs Fault | Side-by-side measurement comparisons and overlaid waveforms |
+
+The dashboard uses the locally trained Random Forest model and the generated simulation files.
+
+Tree vote percentages represent agreement among the decision trees, not calibrated diagnostic probabilities.
+
+## Automated Testing
+
+The project contains 10 automated tests implemented with Python's built-in `unittest` framework.
+
+The tests cover dataset sizes, feature structure, fault labels, model structure, numeric validity, electrical consistency, tree predictions, voting, and regression checks against the validation dataset.
+
+**Local test result: 10/10 passed.**
+
+GitHub Actions is configured to run the tests on pushes and pull requests targeting `main`. The remote workflow must be verified after publication.
+
+## Technologies
+
+| Category | Technologies |
+|---|---|
+| Circuit Simulation | LTspice |
+| Programming | Python |
+| Numerical Computing | NumPy |
+| Signal Processing | RMS, FFT, Power Analysis |
+| Machine Learning | Custom Random Forest |
+| Visualization | Plotly, Matplotlib |
+| Dashboard | Streamlit |
+| Testing | unittest |
+| Version Control | Git, GitHub |
+| CI/CD | GitHub Actions |
+
+## Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/YOUR_USERNAME/AI-Electrical-Fault-Detection.git
+cd AI-Electrical-Fault-Detection
+```
+
+Install the Python dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Run the automated tests:
+
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+### Running the Dashboard
+
+The interactive waveform displays require LTspice `.raw` files generated from the validation simulations.
+
+Generated `.raw` files are excluded from Git version control. Before using waveform displays on a fresh clone, install LTspice and regenerate the validation simulations using the supplied scripts. The current generation script contains a local Windows LTspice executable path that must be adapted to the user's installation.
+
+After generating the waveforms, launch:
+
+```bash
+python -m streamlit run python/dashboard/app.py
+```
+
+Open the local Streamlit address displayed in the terminal.
+
+## Repository Organization
+
+```text
+AI-Electrical-Fault-Detection/
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+├── data/
+│   ├── processed/
+│   ├── raw/
+│   └── validation/
+├── ltspice/
+├── models/
+│   └── custom_random_forest.pkl
+├── python/
+│   ├── dashboard/
+│   │   └── app.py
+│   ├── data_generation/
+│   ├── machine_learning/
+│   └── signal_processing/
+├── results/
+│   ├── figures/
+│   └── validation/
+├── tests/
+│   └── test_fault_detection.py
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+## Future Improvements
+
+- Evaluate classification performance with measurement noise.
+- Investigate overlapping and simultaneous faults.
+- Test additional electrical circuit topologies.
+- Compare the custom classifier against standard machine learning implementations.
+- Improve portability of the LTspice simulation pipeline.
+- Explore real hardware voltage and current measurement integration.
+
+## Engineering Skills Demonstrated
+
+This project demonstrates the integration of electrical circuit simulation, numerical signal processing, machine learning, software testing, and interactive data visualization into a complete engineering workflow.
+
+It also demonstrates experience with automated data generation, reproducible evaluation, modular Python programming, Git version control, and continuous integration.
+
+## Disclaimer
+
+This project is designed for educational and portfolio purposes. The reported machine learning results are based on synthetic LTspice simulations. The software must not be relied upon for safety-critical electrical fault detection or protection.

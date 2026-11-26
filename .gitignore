@@ -1,0 +1,66 @@
+
+# ==================================================
+# AI-Based Electrical Fault Detection System
+# Git Ignore Configuration
+# ==================================================
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and IDE files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# LTspice generated files
+*.raw
+*.log
+*.net
+*.op.raw
+*.plt
+*.bak
+
+# LTspice temporary files
+*.tmp
+*.temp
+
+# Generated LTspice batch circuits
+data/generated/
+data/batch_test/
+
+# Generated validation circuit copies
+data/validation/*.asc
+
+# Keep validation metadata and feature CSVs
+# Keep processed training feature CSVs
+
+# Local Streamlit configuration
+.streamlit/secrets.toml
+
+# Other temporary files
+*.swp
+*.swo
+*~
+
+# LTspice simulation database files
+*.db
+
+# LTspice additional generated files
+*.mout
+*.qraw
