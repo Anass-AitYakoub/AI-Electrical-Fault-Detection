@@ -6,12 +6,16 @@ import pickle
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
-from PyLTSpice import RawRead
+
+try:
+    from PyLTSpice import RawRead
+except ImportError:
+    RawRead = None
 
 
 # ============================================================
 # AI-BASED ELECTRICAL FAULT DETECTION SYSTEM
-# Interactive Streamlit Dashboard
+# Interactive Dashboard with Portable Demo Mode
 #
 # LTspice | Python | NumPy | Random Forest | Plotly
 # ============================================================
@@ -21,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL_FILE = ROOT / "models" / "custom_random_forest.pkl"
 
 VALIDATION_DIR = ROOT / "data" / "validation"
+DEMO_DIR = ROOT / "data" / "demo"
 
 FEATURES_FILE = VALIDATION_DIR / "validation_features.csv"
 METADATA_FILE = VALIDATION_DIR / "validation_metadata.csv"
@@ -47,9 +52,8 @@ st.set_page_config(
 @st.cache_resource
 def load_model():
     """
-    Load the locally trained Random Forest model.
-
-    Important: pickle files must come from trusted sources.
+    Load the locally trained custom Random Forest model.
+    Only load trusted pickle files.
     """
     with MODEL_FILE.open("rb") as file:
         return pickle.load(file)
@@ -58,9 +62,7 @@ def load_model():
 @st.cache_data
 def load_features():
     with FEATURES_FILE.open(
-        "r",
-        newline="",
-        encoding="utf-8",
+        "r", newline="", encoding="utf-8"
     ) as file:
         return list(csv.DictReader(file))
 
@@ -68,9 +70,7 @@ def load_features():
 @st.cache_data
 def load_metadata():
     with METADATA_FILE.open(
-        "r",
-        newline="",
-        encoding="utf-8",
+        "r", newline="", encoding="utf-8"
     ) as file:
         return {
             row["simulation_id"]: row
@@ -78,22 +78,66 @@ def load_metadata():
         }
 
 
-@st.cache_data
-def load_waveforms(simulation_id):
-    """
-    Read voltage and current directly from LTspice RAW files.
-    """
-
+def verify_simulation_id(simulation_id):
     if (
-        Path(simulation_id).name != simulation_id
-        or not simulation_id.startswith("val_")
+        not simulation_id.startswith("val_")
+        or Path(simulation_id).name != simulation_id
+        or "/" in simulation_id
+        or "\\" in simulation_id
     ):
-        raise ValueError("Invalid simulation ID")
+        raise ValueError("Invalid simulation identifier.")
 
-    raw_file = VALIDATION_DIR / f"{simulation_id}.raw"
 
-    if not raw_file.is_file():
-        raise FileNotFoundError(raw_file)
+# ============================================================
+# WAVEFORM DATA SOURCES
+# ============================================================
+
+def read_demo_csv(csv_file):
+    """
+    Read portable waveform data without LTspice.
+    """
+
+    time = []
+    voltage = []
+    current = []
+
+    with csv_file.open(
+        "r", newline="", encoding="utf-8"
+    ) as file:
+        reader = csv.DictReader(file)
+
+        required = {
+            "time_s",
+            "voltage_v",
+            "current_a",
+        }
+
+        if not required.issubset(reader.fieldnames or []):
+            raise ValueError(
+                f"Invalid demo CSV columns: {csv_file.name}"
+            )
+
+        for row in reader:
+            time.append(float(row["time_s"]))
+            voltage.append(float(row["voltage_v"]))
+            current.append(float(row["current_a"]))
+
+    time = np.asarray(time, dtype=float)
+    voltage = np.asarray(voltage, dtype=float)
+    current = np.asarray(current, dtype=float)
+
+    return time, voltage, current
+
+
+def read_ltspice_raw(raw_file):
+    """
+    Read complete LTspice waveform data.
+    """
+
+    if RawRead is None:
+        raise ImportError(
+            "PyLTSpice is not installed or could not be imported."
+        )
 
     raw = RawRead(str(raw_file))
 
@@ -107,7 +151,6 @@ def load_waveforms(simulation_id):
         dtype=float,
     )
 
-    # Match the current sign convention used for training.
     current = -np.asarray(
         raw.get_trace("I(R1)").get_wave(0),
         dtype=float,
@@ -116,20 +159,81 @@ def load_waveforms(simulation_id):
     return time, voltage, current
 
 
+def validate_waveform(time, voltage, current):
+    if not (
+        len(time) == len(voltage) == len(current)
+    ):
+        raise ValueError("Waveform lengths do not match.")
+
+    if len(time) < 2:
+        raise ValueError("Insufficient waveform samples.")
+
+    if not (
+        np.all(np.isfinite(time))
+        and np.all(np.isfinite(voltage))
+        and np.all(np.isfinite(current))
+    ):
+        raise ValueError("Invalid waveform values.")
+
+    if not np.all(np.diff(time) > 0):
+        raise ValueError("Waveform time must be increasing.")
+
+
+@st.cache_data(show_spinner=False)
+def load_waveforms(simulation_id, prefer_raw=True):
+    """
+    Load RAW files when available.
+    Otherwise load the portable demonstration CSV.
+
+    Returns:
+        time, voltage, current, source
+    """
+
+    verify_simulation_id(simulation_id)
+
+    raw_file = VALIDATION_DIR / f"{simulation_id}.raw"
+    demo_file = DEMO_DIR / f"{simulation_id}.csv"
+
+    if prefer_raw and raw_file.is_file() and RawRead is not None:
+        try:
+            time, voltage, current = read_ltspice_raw(
+                raw_file
+            )
+
+            validate_waveform(time, voltage, current)
+
+            return time, voltage, current, "LTspice RAW"
+
+        except Exception:
+            # Fall back to the portable CSV when available.
+            if not demo_file.is_file():
+                raise
+
+    if demo_file.is_file():
+        time, voltage, current = read_demo_csv(
+            demo_file
+        )
+
+        validate_waveform(time, voltage, current)
+
+        return time, voltage, current, "Portable CSV"
+
+    raise FileNotFoundError(
+        f"No waveform data found for {simulation_id}. "
+        f"Expected RAW or demo CSV."
+    )
+
+
 # ============================================================
 # CUSTOM RANDOM FOREST
 # ============================================================
 
 def predict_tree(tree, sample):
-    """
-    Traverse a custom decision tree.
-    """
-
     node = tree
 
     while "feature" in node:
-        feature = node["feature"]
-        threshold = node["threshold"]
+        feature = int(node["feature"])
+        threshold = float(node["threshold"])
 
         if sample[feature] <= threshold:
             node = node["left"]
@@ -140,35 +244,24 @@ def predict_tree(tree, sample):
 
 
 def predict_forest(model, sample):
-    """
-    Predict using majority voting across all trees.
-    """
-
     classes = list(model["classes"])
-    n_classes = len(classes)
 
-    votes = np.zeros(n_classes, dtype=int)
+    votes = np.zeros(len(classes), dtype=int)
 
     for tree in model["trees"]:
         class_id = predict_tree(tree, sample)
         votes[class_id] += 1
 
-    winning_class = int(np.argmax(votes))
+    prediction_id = int(np.argmax(votes))
 
-    return classes[winning_class], votes, classes
+    return classes[prediction_id], votes, classes
 
 
 # ============================================================
-# PLOTTING FUNCTIONS
+# GRAPH FUNCTIONS
 # ============================================================
 
-def waveform_chart(
-    time,
-    signal,
-    title,
-    unit,
-    color,
-):
+def waveform_chart(time, signal, title, unit, color):
     fig = go.Figure()
 
     fig.add_trace(
@@ -177,10 +270,7 @@ def waveform_chart(
             y=signal,
             mode="lines",
             name=title,
-            line=dict(
-                color=color,
-                width=2,
-            ),
+            line=dict(color=color, width=2),
         )
     )
 
@@ -189,14 +279,9 @@ def waveform_chart(
         xaxis_title="Time (ms)",
         yaxis_title=unit,
         height=350,
-        margin=dict(
-            l=30,
-            r=30,
-            t=55,
-            b=30,
-        ),
         hovermode="x",
         template="plotly_dark",
+        margin=dict(l=30, r=30, t=55, b=30),
     )
 
     return fig
@@ -205,9 +290,7 @@ def waveform_chart(
 def vote_chart(classes, votes):
     percentages = votes / votes.sum() * 100
 
-    fig = go.Figure()
-
-    fig.add_trace(
+    fig = go.Figure(
         go.Bar(
             x=classes,
             y=percentages,
@@ -226,13 +309,8 @@ def vote_chart(classes, votes):
         yaxis_title="Tree Votes (%)",
         yaxis_range=[0, 110],
         height=400,
-        margin=dict(
-            l=30,
-            r=30,
-            t=60,
-            b=90,
-        ),
         template="plotly_dark",
+        margin=dict(l=30, r=30, t=60, b=90),
     )
 
     return fig
@@ -246,10 +324,6 @@ def comparison_chart(
     title,
     unit,
 ):
-    """
-    Plot normal and selected operating conditions together.
-    """
-
     fig = go.Figure()
 
     fig.add_trace(
@@ -258,10 +332,7 @@ def comparison_chart(
             y=normal_signal,
             mode="lines",
             name="Normal Reference",
-            line=dict(
-                color="#21C78B",
-                width=2,
-            ),
+            line=dict(color="#21C78B", width=2),
         )
     )
 
@@ -271,10 +342,7 @@ def comparison_chart(
             y=fault_signal,
             mode="lines",
             name="Selected Simulation",
-            line=dict(
-                color="#FF8B45",
-                width=2,
-            ),
+            line=dict(color="#FF8B45", width=2),
         )
     )
 
@@ -284,68 +352,32 @@ def comparison_chart(
         yaxis_title=unit,
         height=400,
         hovermode="x unified",
-        legend=dict(
-            orientation="h",
-            y=1.12,
-        ),
-        margin=dict(
-            l=30,
-            r=30,
-            t=75,
-            b=30,
-        ),
         template="plotly_dark",
+        legend=dict(orientation="h", y=1.12),
+        margin=dict(l=30, r=30, t=75, b=30),
     )
 
     return fig
 
 
 # ============================================================
-# ELECTRICAL COMPARISON
+# FEATURE COMPARISON
 # ============================================================
 
-def display_feature_comparison(
-    normal_row,
-    selected_row,
-):
+def display_feature_comparison(normal_row, selected_row):
     st.markdown("### Electrical Measurement Comparison")
 
     comparison_features = [
-        (
-            "Voltage RMS",
-            "voltage_rms_v",
-            "V",
-            1,
-        ),
-        (
-            "Current RMS",
-            "current_rms_a",
-            "mA",
-            1000,
-        ),
-        (
-            "Active Power",
-            "active_power_w",
-            "W",
-            1,
-        ),
-        (
-            "Power Factor",
-            "power_factor",
-            "",
-            1,
-        ),
+        ("Voltage RMS", "voltage_rms_v", "V", 1),
+        ("Current RMS", "current_rms_a", "mA", 1000),
+        ("Active Power", "active_power_w", "W", 1),
+        ("Power Factor", "power_factor", "", 1),
     ]
 
     for label, key, unit, multiplier in comparison_features:
 
-        normal_value = (
-            float(normal_row[key]) * multiplier
-        )
-
-        selected_value = (
-            float(selected_row[key]) * multiplier
-        )
+        normal_value = float(normal_row[key]) * multiplier
+        selected_value = float(selected_row[key]) * multiplier
 
         difference = selected_value - normal_value
 
@@ -357,18 +389,18 @@ def display_feature_comparison(
         else:
             percent_text = "N/A"
 
-        col1, col2, col3 = st.columns(3)
+        unit_text = f" {unit}" if unit else ""
 
-        display_unit = f" {unit}" if unit else ""
+        col1, col2, col3 = st.columns(3)
 
         col1.metric(
             f"Normal - {label}",
-            f"{normal_value:.4f}{display_unit}",
+            f"{normal_value:.4f}{unit_text}",
         )
 
         col2.metric(
             f"Selected - {label}",
-            f"{selected_value:.4f}{display_unit}",
+            f"{selected_value:.4f}{unit_text}",
         )
 
         col3.metric(
@@ -380,7 +412,7 @@ def display_feature_comparison(
 
 
 # ============================================================
-# MAIN DASHBOARD
+# MAIN APPLICATION
 # ============================================================
 
 def main():
@@ -389,9 +421,7 @@ def main():
     # HEADER
     # --------------------------------------------------------
 
-    st.title(
-        "⚡ AI-Based Electrical Fault Detection System"
-    )
+    st.title("⚡ AI-Based Electrical Fault Detection System")
 
     st.caption(
         "Electrical Engineering Portfolio Project | "
@@ -399,13 +429,13 @@ def main():
     )
 
     st.info(
-        "This dashboard analyzes simulated RLC circuit data. "
-        "It is an educational and research prototype, "
-        "not a real-world electrical protection device."
+        "This educational dashboard analyzes simulated RLC "
+        "circuit data. It is not a physical electrical "
+        "protection device."
     )
 
     # --------------------------------------------------------
-    # LOAD MODEL AND DATA
+    # LOAD PROJECT DATA
     # --------------------------------------------------------
 
     try:
@@ -418,24 +448,24 @@ def main():
         st.stop()
 
     if not rows:
-        st.error("Validation dataset is empty.")
+        st.error("Validation feature dataset is empty.")
         st.stop()
 
-    feature_names = model["features"]
+    feature_names = list(model["features"])
 
     # --------------------------------------------------------
-    # SIDEBAR
+    # SIDEBAR CONTROLS
     # --------------------------------------------------------
 
     st.sidebar.title("⚙️ Simulation Controls")
 
-    available_scenarios = sorted(
-        set(row["scenario"] for row in rows)
-    )
+    scenarios = sorted({
+        row["scenario"] for row in rows
+    })
 
     selected_scenario = st.sidebar.selectbox(
         "Electrical Condition",
-        available_scenarios,
+        scenarios,
     )
 
     filtered_rows = [
@@ -460,33 +490,32 @@ def main():
 
     st.sidebar.divider()
 
+    use_raw = st.sidebar.checkbox(
+        "Prefer LTspice RAW files",
+        value=True,
+        help=(
+            "Use high-resolution local RAW data when available. "
+            "Otherwise use portable demonstration CSV files."
+        ),
+    )
+
     st.sidebar.markdown("### Model Information")
 
-    st.sidebar.write(
-        "**Algorithm:** Custom Random Forest"
-    )
-
-    st.sidebar.write(
-        f"**Decision Trees:** {len(model['trees'])}"
-    )
-
-    st.sidebar.write(
-        f"**Electrical Features:** {len(feature_names)}"
-    )
-
-    st.sidebar.write(
-        f"**Fault Classes:** {len(model['classes'])}"
-    )
+    st.sidebar.write("**Algorithm:** Custom Random Forest")
+    st.sidebar.write(f"**Decision Trees:** {len(model['trees'])}")
+    st.sidebar.write(f"**Electrical Features:** {len(feature_names)}")
+    st.sidebar.write(f"**Fault Classes:** {len(model['classes'])}")
 
     st.sidebar.divider()
 
     st.sidebar.caption(
-        "Data source: independent LTspice "
-        "validation simulations."
+        "Model trained on 600 simulated electrical conditions. "
+        "Current dashboard examples use the 60-sample "
+        "validation dataset."
     )
 
     # --------------------------------------------------------
-    # CREATE FEATURE VECTOR
+    # AI PREDICTION
     # --------------------------------------------------------
 
     try:
@@ -499,13 +528,10 @@ def main():
         )
 
         if not np.isfinite(sample).all():
-            raise ValueError(
-                "Invalid electrical feature values."
-            )
+            raise ValueError("Invalid feature values.")
 
         prediction, votes, classes = predict_forest(
-            model,
-            sample,
+            model, sample
         )
 
     except Exception as exc:
@@ -516,53 +542,27 @@ def main():
     correct = prediction == actual
 
     # --------------------------------------------------------
-    # ELECTRICAL MEASUREMENTS
+    # MEASUREMENT SUMMARY
     # --------------------------------------------------------
 
     st.subheader("Electrical Measurements")
 
-    voltage_rms = float(
-        selected_row["voltage_rms_v"]
-    )
-
-    current_rms = float(
-        selected_row["current_rms_a"]
-    )
-
-    active_power = float(
-        selected_row["active_power_w"]
-    )
-
-    power_factor = float(
-        selected_row["power_factor"]
-    )
+    voltage_rms = float(selected_row["voltage_rms_v"])
+    current_rms = float(selected_row["current_rms_a"])
+    active_power = float(selected_row["active_power_w"])
+    power_factor = float(selected_row["power_factor"])
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Voltage RMS",
-        f"{voltage_rms:.3f} V",
-    )
-
-    col2.metric(
-        "Current RMS",
-        f"{current_rms * 1000:.3f} mA",
-    )
-
-    col3.metric(
-        "Active Power",
-        f"{active_power:.4f} W",
-    )
-
-    col4.metric(
-        "Power Factor",
-        f"{power_factor:.4f}",
-    )
+    col1.metric("Voltage RMS", f"{voltage_rms:.3f} V")
+    col2.metric("Current RMS", f"{current_rms * 1000:.3f} mA")
+    col3.metric("Active Power", f"{active_power:.4f} W")
+    col4.metric("Power Factor", f"{power_factor:.4f}")
 
     st.divider()
 
     # --------------------------------------------------------
-    # AI CLASSIFICATION
+    # CLASSIFICATION SUMMARY
     # --------------------------------------------------------
 
     st.subheader("AI Fault Classification")
@@ -570,38 +570,26 @@ def main():
     pred_col, ref_col = st.columns(2)
 
     with pred_col:
-
         if prediction == "Normal":
-            st.success(
-                f"AI Prediction: {prediction}"
-            )
+            st.success(f"AI Prediction: {prediction}")
         else:
-            st.warning(
-                f"AI Prediction: {prediction}"
-            )
+            st.warning(f"AI Prediction: {prediction}")
 
     with ref_col:
-
-        st.write(
-            f"**Simulation Label:** {actual}"
-        )
+        st.write(f"**Simulation Label:** {actual}")
 
         if correct:
-            st.success(
-                "Prediction matches simulation label"
-            )
+            st.success("Prediction matches simulation label")
         else:
-            st.error(
-                "Prediction differs from simulation label"
-            )
+            st.error("Prediction differs from simulation label")
 
     st.caption(
-        "Tree votes are not calibrated probabilities "
-        "and should not be interpreted as diagnostic certainty."
+        "Tree voting results do not represent calibrated "
+        "diagnostic probabilities."
     )
 
     # --------------------------------------------------------
-    # DASHBOARD TABS
+    # TABS
     # --------------------------------------------------------
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs([
@@ -617,15 +605,14 @@ def main():
     # ========================================================
 
     with tab1:
-
-        st.subheader(
-            "LTspice Voltage and Current Waveforms"
-        )
+        st.subheader("LTspice Voltage and Current Waveforms")
 
         try:
-            time, voltage, current = load_waveforms(
-                selected_id
+            time, voltage, current, source = load_waveforms(
+                selected_id, prefer_raw=use_raw
             )
+
+            st.caption(f"Waveform source: {source}")
 
             mask = time >= 0.1
 
@@ -643,7 +630,7 @@ def main():
 
             st.plotly_chart(
                 voltage_fig,
-                use_container_width=True,
+                width="stretch",
             )
 
             current_fig = waveform_chart(
@@ -656,30 +643,30 @@ def main():
 
             st.plotly_chart(
                 current_fig,
-                use_container_width=True,
+                width="stretch",
             )
 
+            if source == "Portable CSV":
+                st.info(
+                    "Demo mode: waveforms were loaded from "
+                    "portable CSV files exported from LTspice. "
+                    "No LTspice installation is required."
+                )
+
         except Exception as exc:
-            st.error(
-                f"Unable to load waveforms: {exc}"
-            )
+            st.error(f"Unable to load waveforms: {exc}")
 
     # ========================================================
     # TAB 2 - AI ANALYSIS
     # ========================================================
 
     with tab2:
-
-        st.subheader(
-            "Custom Random Forest Analysis"
-        )
+        st.subheader("Custom Random Forest Analysis")
 
         total_votes = int(votes.sum())
         winning_votes = int(votes.max())
 
-        vote_share = (
-            winning_votes / total_votes * 100
-        )
+        vote_share = winning_votes / total_votes * 100
 
         col1, col2 = st.columns(2)
 
@@ -695,13 +682,12 @@ def main():
 
         st.plotly_chart(
             vote_chart(classes, votes),
-            use_container_width=True,
+            width="stretch",
         )
 
         st.caption(
-            "The winning vote share represents agreement "
-            "among decision trees, not the probability "
-            "that the prediction is correct."
+            "Vote share describes agreement across the "
+            "decision trees, not probability of correctness."
         )
 
     # ========================================================
@@ -709,10 +695,7 @@ def main():
     # ========================================================
 
     with tab3:
-
-        st.subheader(
-            "Extracted Electrical Features"
-        )
+        st.subheader("Extracted Electrical Features")
 
         feature_labels = {
             "voltage_rms_v": "Voltage RMS (V)",
@@ -729,42 +712,29 @@ def main():
         }
 
         for feature in feature_names:
-
             value = float(selected_row[feature])
 
-            label = feature_labels.get(
-                feature,
-                feature,
-            )
+            label = feature_labels.get(feature, feature)
 
-            st.write(
-                f"**{label}:** {value:.6g}"
-            )
+            st.write(f"**{label}:** {value:.6g}")
+
+        st.caption(
+            "These features were computed using the "
+            "original high-resolution simulation signals."
+        )
 
     # ========================================================
     # TAB 4 - SIMULATION DETAILS
     # ========================================================
 
     with tab4:
+        st.subheader("LTspice Simulation Parameters")
 
-        st.subheader(
-            "LTspice Simulation Parameters"
-        )
-
-        details = metadata.get(
-            selected_id,
-            {},
-        )
+        details = metadata.get(selected_id, {})
 
         if details:
-
-            st.write(
-                f"**Simulation ID:** {selected_id}"
-            )
-
-            st.write(
-                f"**Scenario:** {actual}"
-            )
+            st.write(f"**Simulation ID:** {selected_id}")
+            st.write(f"**Scenario:** {actual}")
 
             st.write(
                 "**Supply Voltage:** "
@@ -792,104 +762,84 @@ def main():
             )
 
         else:
-            st.warning(
-                "Simulation metadata unavailable."
-            )
+            st.warning("Simulation metadata unavailable.")
 
     # ========================================================
     # TAB 5 - NORMAL VS FAULT
     # ========================================================
 
     with tab5:
-
-        st.subheader(
-            "Normal vs Fault Comparison"
-        )
+        st.subheader("Normal vs Fault Comparison")
 
         st.write(
             "Compare the selected electrical condition "
-            "against a normal reference simulation."
+            "against a reference normal simulation."
         )
-
-        # ----------------------------------------------------
-        # FIND NORMAL REFERENCE
-        # ----------------------------------------------------
 
         normal_row = next(
             (
                 row for row in rows
-                if row["simulation_id"]
-                == NORMAL_REFERENCE_ID
+                if row["simulation_id"] == NORMAL_REFERENCE_ID
             ),
             None,
         )
 
         if normal_row is None:
-
-            st.error(
-                "Normal reference simulation not found."
-            )
+            st.error("Normal reference simulation not found.")
 
         else:
-
             st.caption(
-                f"Normal Reference: {NORMAL_REFERENCE_ID} "
-                f"| Selected Simulation: {selected_id}"
+                f"Reference: {NORMAL_REFERENCE_ID} | "
+                f"Selected: {selected_id}"
             )
 
             if selected_id == NORMAL_REFERENCE_ID:
                 st.info(
-                    "The selected simulation is the same "
-                    "as the normal reference. Both curves "
-                    "will overlap."
+                    "The selected simulation is identical "
+                    "to the normal reference."
                 )
-
-            # ------------------------------------------------
-            # MEASUREMENT COMPARISON
-            # ------------------------------------------------
 
             display_feature_comparison(
-                normal_row,
-                selected_row,
+                normal_row, selected_row
             )
 
-            # ------------------------------------------------
-            # WAVEFORM COMPARISON
-            # ------------------------------------------------
-
-            st.markdown(
-                "### Voltage and Current Comparison"
-            )
+            st.markdown("### Voltage and Current Comparison")
 
             try:
-
-                normal_time, normal_v, normal_i = (
-                    load_waveforms(NORMAL_REFERENCE_ID)
+                normal_t, normal_v, normal_i, normal_source = (
+                    load_waveforms(
+                        NORMAL_REFERENCE_ID,
+                        prefer_raw=use_raw,
+                    )
                 )
 
-                fault_time, fault_v, fault_i = (
-                    load_waveforms(selected_id)
+                fault_t, fault_v, fault_i, fault_source = (
+                    load_waveforms(
+                        selected_id,
+                        prefer_raw=use_raw,
+                    )
                 )
 
-                normal_mask = normal_time >= 0.1
-                fault_mask = fault_time >= 0.1
+                normal_mask = normal_t >= 0.1
+                fault_mask = fault_t >= 0.1
 
-                normal_time = normal_time[normal_mask]
+                normal_t = normal_t[normal_mask]
                 normal_v = normal_v[normal_mask]
                 normal_i = normal_i[normal_mask]
 
-                fault_time = fault_time[fault_mask]
+                fault_t = fault_t[fault_mask]
                 fault_v = fault_v[fault_mask]
                 fault_i = fault_i[fault_mask]
 
-                # --------------------------------------------
-                # VOLTAGE COMPARISON
-                # --------------------------------------------
+                st.caption(
+                    f"Normal source: {normal_source} | "
+                    f"Selected source: {fault_source}"
+                )
 
                 voltage_fig = comparison_chart(
-                    normal_time,
+                    normal_t,
                     normal_v,
-                    fault_time,
+                    fault_t,
                     fault_v,
                     "Voltage: Normal vs Selected Simulation",
                     "Voltage (V)",
@@ -897,17 +847,13 @@ def main():
 
                 st.plotly_chart(
                     voltage_fig,
-                    use_container_width=True,
+                    width="stretch",
                 )
 
-                # --------------------------------------------
-                # CURRENT COMPARISON
-                # --------------------------------------------
-
                 current_fig = comparison_chart(
-                    normal_time,
+                    normal_t,
                     normal_i * 1000,
-                    fault_time,
+                    fault_t,
                     fault_i * 1000,
                     "Current: Normal vs Selected Simulation",
                     "Current (mA)",
@@ -915,18 +861,16 @@ def main():
 
                 st.plotly_chart(
                     current_fig,
-                    use_container_width=True,
+                    width="stretch",
                 )
 
                 st.caption(
                     "Signals are aligned by simulation time. "
-                    "Different source frequencies and phase "
-                    "shifts can change the relative waveform "
-                    "alignment."
+                    "Different frequencies and phases can "
+                    "affect their visual alignment."
                 )
 
             except Exception as exc:
-
                 st.error(
                     f"Unable to compare waveforms: {exc}"
                 )
@@ -939,13 +883,13 @@ def main():
 
     st.caption(
         "AI-Based Electrical Fault Detection System | "
-        "Simulated Data Only | "
+        "Simulation-Based Engineering Project | "
         "Custom NumPy Random Forest"
     )
 
 
 # ============================================================
-# RUN APPLICATION
+# RUN
 # ============================================================
 
 if __name__ == "__main__":

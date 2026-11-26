@@ -14,6 +14,21 @@ An interactive Streamlit dashboard displays electrical measurements, waveform pl
 
 **Project scope:** Educational and simulation-based prototype. It is not a physical protection device or a validated industrial diagnostic system.
 
+## Overview
+
+[Description actuelle de ton projet]
+
+## Dashboard Preview
+
+![Dashboard Overview](docs/screenshots/dashboard-overview.png)
+
+![Voltage and Current Waveforms](docs/screenshots/waveforms.png)
+
+![AI Classification](docs/screenshots/ai-analysis.png)
+
+![Normal vs Fault Comparison](docs/screenshots/normal-vs-fault.png)
+
+
 ## System Architecture
 
 ```text
@@ -164,7 +179,7 @@ GitHub Actions is configured to run the tests on pushes and pull requests target
 Clone the repository:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/AI-Electrical-Fault-Detection.git
+git clone https://github.com/Anass-AitYakoub/AI-Electrical-Fault-Detection.git
 cd AI-Electrical-Fault-Detection
 ```
 
@@ -180,19 +195,46 @@ Run the automated tests:
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
+
 ### Running the Dashboard
 
-The interactive waveform displays require LTspice `.raw` files generated from the validation simulations.
+The Streamlit dashboard includes a portable demonstration mode.
 
-Generated `.raw` files are excluded from Git version control. Before using waveform displays on a fresh clone, install LTspice and regenerate the validation simulations using the supplied scripts. The current generation script contains a local Windows LTspice executable path that must be adapted to the user's installation.
+The repository contains 60 lightweight waveform CSV files
+exported from LTspice. These files allow users to explore
+electrical signals and AI predictions without installing LTspice.
 
-After generating the waveforms, launch:
+Launch the application:
 
 ```bash
 python -m streamlit run python/dashboard/app.py
 ```
 
-Open the local Streamlit address displayed in the terminal.
+The dashboard opens locally at:
+
+http://localhost:8501
+
+Use the sidebar to select an electrical fault scenario
+and one of the available validation simulations.
+
+By default, the dashboard prefers local LTspice RAW files
+when available. If RAW files are missing, it automatically
+loads the portable CSV waveforms from `data/demo/`.
+
+To test the portable demonstration mode explicitly,
+uncheck **Prefer LTspice RAW files** in the sidebar.
+
+The dashboard provides five interactive sections:
+
+- Waveforms
+- AI Analysis
+- Electrical Features
+- Simulation Details
+- Normal vs Fault
+
+**Note:** The application analyzes simulated electrical
+conditions. It is not intended for safety-critical fault
+detection or physical electrical protection.
 
 ## Repository Organization
 
