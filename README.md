@@ -133,6 +133,28 @@ These results demonstrate correct classification under the tested simulated cond
 
 **Limitations:** Both datasets were generated using the same basic RLC circuit topology and similar fault-generation assumptions. The reported results do not establish performance on physical equipment, noisy sensor measurements, overlapping fault conditions, or unseen circuit topologies.
 
+## Model Robustness Evaluation
+
+To evaluate the sensitivity of the classifier to measurement perturbations, Gaussian noise was added to the nine extracted electrical features.
+
+The experiment used 60 simulated validation samples, six noise levels, and 100 randomized repetitions per noise level. The trained Random Forest model remained unchanged.
+
+| Feature Noise Level | Mean Accuracy | Standard Deviation |
+|---|---:|---:|
+| 0% | 100.00% | 0.00% |
+| 1% | 98.15% | 1.43% |
+| 2% | 97.52% | 1.55% |
+| 5% | 97.17% | 1.91% |
+| 10% | 92.63% | 2.49% |
+| 15% | 86.65% | 3.80% |
+
+![Model Robustness Evaluation](results/robustness/robustness_accuracy.png)
+
+**Key findings:** The classifier maintained 97.17% mean accuracy at 5% feature noise and 86.65% at 15% feature noise, demonstrating decreasing classification performance under increasingly perturbed inputs.
+
+**Limitations:** Noise was independently applied to extracted electrical features rather than the original voltage and current waveforms. These results represent feature-space sensitivity testing and do not establish robustness to real sensor noise or physical electrical faults.
+
+
 ## Interactive Dashboard
 
 The Streamlit dashboard provides five sections:
